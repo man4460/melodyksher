@@ -4,9 +4,9 @@ import sys
 
 
 try:
-    from setuptools import setup,find_packages
+    from setuptools import setup,find_packages # type: ignore
 except:
-    from distutils.core import setup,find_packages
+    from distutils.core import setup,find_packages # type: ignore
 
 
 with open("README.md", "r") as fh:
@@ -14,7 +14,6 @@ with open("README.md", "r") as fh:
  
 
 NAME = "ksher"
-PACKAGES = ['hmac','hashlib','requests','urllib']
 DESCRIPTION = "python implementation for Khser Payment API."
 KEYWORDS = "Ksher, ksher, ksher-payment, ksher-payment-api, ksherpay"
 AUTHOR = "Ksher"
@@ -43,7 +42,7 @@ setup(
     url = URL,
     license = LICENSE,
     packages = find_packages(),
-    install_requires=['requests >= 2.25.1'],
+    install_requires=['requests >= 2.25.1', 'rsa>=4.0'],
     include_package_data=True,
     zip_safe=True,
 )

@@ -1,0 +1,299 @@
+[
+    {
+        "id": "a1b2c3d4e5f60001",
+        "type": "tab",
+        "label": "ATD35 WSS QR",
+        "disabled": false,
+        "info": "Import แล้ว:\n1. ตรวจ MySQL config node (melodyqr)\n2. ตรวจ mqtt-broker WSS (user/pass)\n3. ลากสายจาก sentmqtt (tab Ksher) → mqtt out sentCompleteWss\n4. ทดสอบ POST /espqr",
+        "env": []
+    },
+    {
+        "id": "a1b2c3d4e5f60002",
+        "type": "comment",
+        "z": "a1b2c3d4e5f60001",
+        "name": "ATD35 v4 — ขอ QR ทาง HTTP (INSERT DB → FastAPI → คืน code_url)",
+        "info": "URL ภายนอก: http://mawell.thddns.net:4740/espqr\nBody JSON เหมือน MQTT qrgen",
+        "x": 320,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "a1b2c3d4e5f60003",
+        "type": "http in",
+        "z": "a1b2c3d4e5f60001",
+        "name": "espqr ATD35",
+        "url": "espqr",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 120,
+        "wires": [
+            [
+                "a1b2c3d4e5f60004"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60004",
+        "type": "json",
+        "z": "a1b2c3d4e5f60001",
+        "name": "parse body",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 330,
+        "y": 120,
+        "wires": [
+            [
+                "a1b2c3d4e5f60005"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60005",
+        "type": "function",
+        "z": "a1b2c3d4e5f60001",
+        "name": "espqr insert + globals",
+        "func": "const p = msg.payload || {};\nconst required = ['mch_order_no', 'device_id', 'total_fee', 'attach', 'product'];\nfor (const k of required) {\n    if (p[k] === undefined || p[k] === null || String(p[k]).trim() === '') {\n        msg.statusCode = 400;\n        msg.payload = { result: 'FAIL', msg: 'missing ' + k };\n        return [null, msg];\n    }\n}\n\nconst totalFeeSatang = Number(p.total_fee);\nif (!Number.isFinite(totalFeeSatang) || totalFeeSatang < 1) {\n    msg.statusCode = 400;\n    msg.payload = { result: 'FAIL', msg: 'invalid total_fee' };\n    return [null, msg];\n}\n\nconst totalFeeBaht = totalFeeSatang / 100;\n\nglobal.set('mch_order_no', String(p.mch_order_no));\nglobal.set('total_fee', totalFeeBaht);\nglobal.set('device_id', String(p.device_id));\nglobal.set('attach', String(p.attach));\nglobal.set('product', String(p.product));\n\nconst esc = (s) => String(s).replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"''\");\nmsg.topic = \"INSERT INTO melodyqr.qr (total_fee, mch_order_no, device_id, attach, product) VALUES('\" +\n    esc(totalFeeBaht) + \"', '\" + esc(p.mch_order_no) + \"', '\" + esc(p.device_id) + \"', '\" +\n    esc(p.attach) + \"', '\" + esc(p.product) + \"');\";\n\nconst reqBody = {\n    mch_order_no: String(p.mch_order_no),\n    device_id: String(p.device_id),\n    product: String(p.product),\n    total_fee: String(p.total_fee),\n    attach: String(p.attach)\n};\nflow.set('espqrRequest', reqBody);\nmsg.espqrRequest = reqBody;\n\nreturn [msg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 560,
+        "y": 120,
+        "wires": [
+            [
+                "a1b2c3d4e5f60006"
+            ],
+            [
+                "a1b2c3d4e5f60012"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60006",
+        "type": "mysql",
+        "z": "a1b2c3d4e5f60001",
+        "mydb": "a1b2c3d4e5f60020",
+        "name": "qrdb INSERT",
+        "x": 780,
+        "y": 100,
+        "wires": [
+            [
+                "a1b2c3d4e5f60007"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60007",
+        "type": "function",
+        "z": "a1b2c3d4e5f60001",
+        "name": "prep postqr",
+        "func": "const req = msg.espqrRequest || flow.get('espqrRequest');\nif (!req) {\n    msg.statusCode = 500;\n    msg.payload = { result: 'FAIL', msg: 'espqrRequest lost after INSERT' };\n    return msg;\n}\nmsg.headers = { 'Content-Type': 'application/json' };\nmsg.payload = req;\nmsg.espqrRequest = req;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 970,
+        "y": 100,
+        "wires": [
+            [
+                "a1b2c3d4e5f60008"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60008",
+        "type": "http request",
+        "z": "a1b2c3d4e5f60001",
+        "name": "FastAPI postqr",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "http://127.0.0.1:4740/postqr",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 1170,
+        "y": 100,
+        "wires": [
+            [
+                "a1b2c3d4e5f60009"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60009",
+        "type": "function",
+        "z": "a1b2c3d4e5f60001",
+        "name": "espqr HTTP response",
+        "func": "const req = msg.espqrRequest || {};\nconst data = (msg.payload && msg.payload.data) ? msg.payload.data : {};\nconst result = data.result || msg.payload.result || 'FAIL';\nconst codeUrl = data.code_url || data.pay_content || '';\n\nif (result !== 'SUCCESS' || !codeUrl) {\n    msg.statusCode = 502;\n    msg.payload = {\n        result: 'FAIL',\n        msg: 'Ksher postqr failed',\n        ksher: msg.payload\n    };\n    return msg;\n}\n\nmsg.statusCode = 200;\nmsg.payload = {\n    result: result,\n    code_url: codeUrl,\n    device_id: data.device_id || req.device_id,\n    mch_order_no: data.mch_order_no || req.mch_order_no,\n    total_fee: data.total_fee || req.total_fee,\n    attach: req.attach\n};\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1390,
+        "y": 100,
+        "wires": [
+            [
+                "a1b2c3d4e5f60010",
+                "a1b2c3d4e5f60011"
+            ]
+        ]
+    },
+    {
+        "id": "a1b2c3d4e5f60010",
+        "type": "http response",
+        "z": "a1b2c3d4e5f60001",
+        "name": "resp espqr",
+        "statusCode": "",
+        "headers": {},
+        "x": 1610,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "a1b2c3d4e5f60011",
+        "type": "debug",
+        "z": "a1b2c3d4e5f60001",
+        "name": "espqr ok",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1600,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "a1b2c3d4e5f60012",
+        "type": "http response",
+        "z": "a1b2c3d4e5f60001",
+        "name": "resp error",
+        "statusCode": "",
+        "headers": {},
+        "x": 780,
+        "y": 160,
+        "wires": []
+    },
+    {
+        "id": "a1b2c3d4e5f60013",
+        "type": "comment",
+        "z": "a1b2c3d4e5f60001",
+        "name": "Dual MQTT — ลากสายจาก tab Ksher: sentmqtt → sentCompleteWss (ด้านล่าง)",
+        "info": "",
+        "x": 340,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "a1b2c3d4e5f60014",
+        "type": "mqtt out",
+        "z": "a1b2c3d4e5f60001",
+        "name": "sentCompleteWss",
+        "topic": "",
+        "qos": "1",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "a1b2c3d4e5f60021",
+        "x": 390,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "a1b2c3d4e5f60015",
+        "type": "mqtt out",
+        "z": "a1b2c3d4e5f60001",
+        "name": "sentGenQrWss",
+        "topic": "",
+        "qos": "1",
+        "retain": "",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "a1b2c3d4e5f60021",
+        "x": 390,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "a1b2c3d4e5f60016",
+        "type": "comment",
+        "z": "a1b2c3d4e5f60001",
+        "name": "sentGenQrWss ← ลากจาก tab Ksher: resp (qrgen) ถ้ายังมี client ใช้ MQTT qrgen บน WSS",
+        "info": "",
+        "x": 400,
+        "y": 400,
+        "wires": []
+    },
+    {
+        "id": "a1b2c3d4e5f60020",
+        "type": "MySQLdatabase",
+        "name": "melodyqr",
+        "host": "127.0.0.1",
+        "port": "3306",
+        "db": "melodyqr",
+        "tz": "",
+        "charset": "UTF8"
+    },
+    {
+        "id": "a1b2c3d4e5f60021",
+        "type": "mqtt-broker",
+        "name": "melody-wss",
+        "broker": "melodymqtt.ma-well.com",
+        "port": "443",
+        "clientid": "nodered-qr-wss",
+        "autoConnect": true,
+        "usetls": true,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "a1b2c3d4e5f60022",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-node-mysql": "2.0.0"
+        }
+    }
+]

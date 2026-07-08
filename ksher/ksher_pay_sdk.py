@@ -1,16 +1,17 @@
 #-*- coding: utf-8 -*-
 from __future__ import print_function
 import os
-import rsa
+# import p
 import json
 import time
 import binascii
 import requests
+import rsa
 
 
 class KsherPay(object):
     __nonce_str = (''.join(map(lambda x: (hex(x)[2:]), os.urandom(17))))[:32]
-    __time_stamp = time.strftime('%Y%m%d%H%M%S%SS')
+    __time_stamp = time.strftime('%Y%m%d%H%M%S')
     __DOMAIN = 'https://api.mch.ksher.net/KsherPay'
     __GATEWAY_DOMAIN = 'https://gateway.ksher.com/api'
 
@@ -78,7 +79,6 @@ class KsherPay(object):
             if response.get('code') == 0:
                 signature = response.get('sign', '')
                 verified = self.__verify_ksher_sign(signature, response.get('data'))
-                verified = True
                 if not verified:
                     response = {
                         "code": 0,
